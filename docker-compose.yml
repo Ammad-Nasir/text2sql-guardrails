@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: text2sql-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: chinook_admin
+      POSTGRES_PASSWORD: admin_password_123
+      POSTGRES_DB: chinook
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./init_postgres.sql:/docker-entrypoint-initdb.d/init_postgres.sql
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build: .
+    container_name: text2sql-api
+    restart: always
+    environment:
+      DATABASE_URL: postgresql+psycopg://chinook_admin:admin_password_123@postgres:5432/chinook
+      DATABASE_RO_URL: postgresql+psycopg://chinook_readonly:readonly_pass_123@postgres:5432/chinook
+      CONFIDENCE_THRESHOLD: 0.80
+      MAX_ROW_LIMIT: 100
+      QUERY_TIMEOUT_SECONDS: 5.0
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+
+volumes:
+  pgdata:

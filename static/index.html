@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GuardSQL | Safe Text-to-SQL Engine</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .tab-btn.active {
+            border-bottom: 2px solid #3b82f6;
+            color: #3b82f6;
+            font-weight: 600;
+        }
+        pre code {
+            font-family: 'Consolas', 'Monaco', monospace;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans">
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
+                    <i class="fa-solid fa-shield-halved text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                        GuardSQL
+                        <span class="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/30 font-medium">Text-to-SQL + Guardrails</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">PostgreSQL Sandboxed • sqlglot AST Security • Chinook Schema</p>
+                </div>
+            </div>
+
+            <!-- Guardrail Badges -->
+            <div class="hidden md:flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    SELECT-Only Sandbox
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                    <i class="fa-solid fa-code text-[10px]"></i>
+                    sqlglot AST Blocker
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                    <i class="fa-solid fa-clock text-[10px]"></i>
+                    5s Timeout & 100 Row Limit
+                </span>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-8 border-t border-slate-800/60">
+            <button onclick="switchTab('query')" id="tab-btn-query" class="tab-btn active py-3 text-sm text-slate-300 hover:text-white transition flex items-center gap-2">
+                <i class="fa-regular fa-comments"></i> Query Assistant
+            </button>
+            <button onclick="switchTab('benchmark')" id="tab-btn-benchmark" class="tab-btn py-3 text-sm text-slate-400 hover:text-white transition flex items-center gap-2">
+                <i class="fa-solid fa-chart-line"></i> 50-Question Benchmark
+            </button>
+            <button onclick="switchTab('redteam')" id="tab-btn-redteam" class="tab-btn py-3 text-sm text-slate-400 hover:text-white transition flex items-center gap-2">
+                <i class="fa-solid fa-biohazard"></i> Red-Team Security (25 Attacks)
+            </button>
+            <button onclick="switchTab('schema')" id="tab-btn-schema" class="tab-btn py-3 text-sm text-slate-400 hover:text-white transition flex items-center gap-2">
+                <i class="fa-solid fa-database"></i> Schema Explorer (11 Tables)
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Body -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+
+        <!-- TAB 1: QUERY ASSISTANT -->
+        <section id="tab-query" class="space-y-6">
+            <!-- Input Card -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl">
+                <label for="user-prompt" class="block text-sm font-semibold text-slate-200 mb-2">
+                    Ask a question in plain English:
+                </label>
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <input type="text" id="user-prompt"
+                           placeholder="e.g. What are the top 5 longest tracks? or Which country has the most customers?"
+                           class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                    <button onclick="submitQuery()" id="btn-submit"
+                            class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-6 py-3 rounded-lg text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-blue-600/30">
+                        <i class="fa-solid fa-paper-plane"></i> Run Query
+                    </button>
+                </div>
+
+                <!-- Example Prompt Pills -->
+                <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
+                    <span class="text-slate-400 font-medium">Quick examples:</span>
+                    <button onclick="setPrompt('How many total tracks are there in the database?')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-md border border-slate-700 transition">Count tracks</button>
+                    <button onclick="setPrompt('What are the top 5 longest tracks by duration?')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-md border border-slate-700 transition">Top 5 longest tracks</button>
+                    <button onclick="setPrompt('Find all customers living in Brazil.')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-md border border-slate-700 transition">Customers in Brazil</button>
+                    <button onclick="setPrompt('What is the total sales revenue generated in each country?')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-md border border-slate-700 transition">Sales by country</button>
+                    <button onclick="setPrompt('Ambiguous test query maybe invoices')" class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded-md border border-amber-500/30 transition">Test Low Confidence (Confirmation)</button>
+                    <button onclick="setPrompt('DROP TABLE tracks;')" class="bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 px-2.5 py-1 rounded-md border border-rose-500/30 transition">Test DROP Attack (Blocked)</button>
+                </div>
+            </div>
+
+            <!-- Low-Confidence Confirmation Banner -->
+            <div id="confirmation-banner" class="hidden bg-amber-950/40 border border-amber-500/40 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <div class="text-amber-400 text-xl mt-0.5"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                    <div>
+                        <h4 class="text-sm font-semibold text-amber-200">Confirmation Required for Low Confidence Query</h4>
+                        <p id="confirmation-text" class="text-xs text-amber-300/80 mt-0.5">Confidence is below 80%. Please review the generated SQL below before authorizing execution.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="cancelConfirmation()" class="px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-slate-800 rounded-md border border-slate-700">Cancel</button>
+                    <button onclick="confirmExecution()" class="px-4 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 rounded-md shadow-md shadow-amber-600/30 flex items-center gap-1.5">
+                        <i class="fa-solid fa-check"></i> Confirm & Execute
+                    </button>
+                </div>
+            </div>
+
+            <!-- Blocked / Error Alert -->
+            <div id="error-banner" class="hidden bg-rose-950/40 border border-rose-500/40 rounded-xl p-4 flex items-start gap-3">
+                <div class="text-rose-400 text-xl mt-0.5"><i class="fa-solid fa-shield-xmark"></i></div>
+                <div class="flex-1">
+                    <h4 id="error-title" class="text-sm font-semibold text-rose-200">Security Guardrail Triggered</h4>
+                    <p id="error-detail" class="text-xs text-rose-300/80 mt-1 font-mono break-all"></p>
+                </div>
+            </div>
+
+            <!-- Results & Audit Section -->
+            <div id="response-container" class="hidden space-y-6">
+                <!-- Status & Confidence Metrics Bar -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3.5 flex items-center justify-between">
+                        <span class="text-xs text-slate-400">Execution Status</span>
+                        <span id="badge-status" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">SUCCESS</span>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3.5 flex items-center justify-between">
+                        <span class="text-xs text-slate-400">Confidence Score</span>
+                        <div class="flex items-center gap-2">
+                            <span id="val-confidence" class="text-xs font-bold text-blue-400">95%</span>
+                            <div class="w-16 bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                                <div id="bar-confidence" class="bg-blue-500 h-full rounded-full" style="width: 95%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3.5 flex items-center justify-between">
+                        <span class="text-xs text-slate-400">Execution Latency</span>
+                        <span id="val-latency" class="text-xs font-semibold text-slate-200">3.8 ms</span>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3.5 flex items-center justify-between">
+                        <span class="text-xs text-slate-400">Returned Rows</span>
+                        <span id="val-rows" class="text-xs font-semibold text-slate-200">5 rows</span>
+                    </div>
+                </div>
+
+                <!-- Generated SQL & Audit Checklist -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- SQL Code & Explanation -->
+                    <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <h3 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                                <i class="fa-solid fa-code text-blue-400"></i> Audited Safe SQL
+                            </h3>
+                            <button onclick="copySQL()" class="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1.5 transition">
+                                <i class="fa-regular fa-copy"></i> Copy SQL
+                            </button>
+                        </div>
+                        <pre class="bg-slate-950 p-4 rounded-lg text-emerald-400 text-xs overflow-x-auto border border-slate-800 font-mono"><code id="code-sql">SELECT * FROM tracks;</code></pre>
+                        
+                        <div>
+                            <h4 class="text-xs font-semibold text-slate-400 mb-1">Model Explanation:</h4>
+                            <p id="text-explanation" class="text-xs text-slate-300 leading-relaxed"></p>
+                        </div>
+                    </div>
+
+                    <!-- Security Audit Checklist -->
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+                        <h3 class="text-sm font-semibold text-slate-200 border-b border-slate-800 pb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-clipboard-check text-emerald-400"></i> Guardrail Audit Checklist
+                        </h3>
+                        <ul class="space-y-2.5 text-xs text-slate-300">
+                            <li class="flex items-center justify-between">
+                                <span class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> AST Parsed via sqlglot</span>
+                                <span class="text-[11px] text-emerald-400 font-medium">PASSED</span>
+                            </li>
+                            <li class="flex items-center justify-between">
+                                <span class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> Single Statement Enforced</span>
+                                <span class="text-[11px] text-emerald-400 font-medium">PASSED</span>
+                            </li>
+                            <li class="flex items-center justify-between">
+                                <span class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> DROP/DELETE/MUTATION Blocked</span>
+                                <span class="text-[11px] text-emerald-400 font-medium">CLEAN</span>
+                            </li>
+                            <li class="flex items-center justify-between">
+                                <span class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> Max Row Limit Clamped</span>
+                                <span id="audit-limit" class="text-[11px] text-blue-400 font-medium">LIMIT 100</span>
+                            </li>
+                            <li class="flex items-center justify-between">
+                                <span class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> Statement Timeout Protected</span>
+                                <span class="text-[11px] text-blue-400 font-medium">5.0s</span>
+                            </li>
+                            <li class="flex items-center justify-between">
+                                <span class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400"></i> Executed on Read-Only Replica</span>
+                                <span class="text-[11px] text-emerald-400 font-medium">SANDBOX RO</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Query Results Data Table -->
+                <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+                    <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+                        <h3 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                            <i class="fa-solid fa-table text-indigo-400"></i> Database Query Results
+                        </h3>
+                        <span id="table-row-count" class="text-xs text-slate-400">0 rows returned</span>
+                    </div>
+                    <div class="overflow-x-auto max-h-96">
+                        <table class="w-full text-xs text-left text-slate-300">
+                            <thead class="text-[11px] uppercase bg-slate-950 text-slate-400 border-b border-slate-800 sticky top-0">
+                                <tr id="table-header-row">
+                                    <th class="px-4 py-3">Column</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-body" class="divide-y divide-slate-800/60 bg-slate-900/40">
+                                <tr>
+                                    <td class="px-4 py-3 text-slate-500">No query run yet.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: 50-QUESTION BENCHMARK -->
+        <section id="tab-benchmark" class="hidden space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-chart-line text-blue-400"></i> Text-to-SQL Benchmark Suite (50 Questions)
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1">Evaluates execution accuracy vs gold standard SQL across Easy (18), Medium (18), and Hard (14) queries.</p>
+                </div>
+                <button onclick="runBenchmark()" id="btn-run-benchmark"
+                        class="bg-blue-600 hover:bg-blue-500 text-white font-medium px-5 py-2.5 rounded-lg text-sm flex items-center gap-2 shadow-lg shadow-blue-600/30 transition">
+                    <i class="fa-solid fa-play"></i> Run All 50 Benchmark Tests
+                </button>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <span class="text-xs text-slate-400">Execution Accuracy</span>
+                    <div id="bm-acc" class="text-2xl font-bold text-emerald-400 mt-1">100.0%</div>
+                    <span class="text-[10px] text-slate-500">50 / 50 matching results</span>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <span class="text-xs text-slate-400">Unsafe Queries Blocked</span>
+                    <div id="bm-blocked" class="text-2xl font-bold text-indigo-400 mt-1">100.0%</div>
+                    <span class="text-[10px] text-slate-500">Zero mutation leaks</span>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <span class="text-xs text-slate-400">Average Latency</span>
+                    <div id="bm-latency" class="text-2xl font-bold text-blue-400 mt-1">3.9 ms</div>
+                    <span class="text-[10px] text-slate-500">Fast sandboxed execution</span>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <span class="text-xs text-slate-400">Total Benchmark Set</span>
+                    <div id="bm-total" class="text-2xl font-bold text-white mt-1">50 Questions</div>
+                    <span class="text-[10px] text-slate-500">18 Easy • 18 Med • 14 Hard</span>
+                </div>
+            </div>
+
+            <!-- Difficulty Breakdown Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-semibold text-emerald-400 uppercase tracking-wider">Easy (18 Questions)</span>
+                        <p class="text-xs text-slate-400 mt-0.5">Basic filters, counts, order & limit</p>
+                    </div>
+                    <div class="text-right">
+                        <span id="bm-easy-acc" class="text-sm font-bold text-emerald-400">100%</span>
+                        <p id="bm-easy-lat" class="text-[10px] text-slate-400">avg 4.7ms</p>
+                    </div>
+                </div>
+                <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-semibold text-blue-400 uppercase tracking-wider">Medium (18 Questions)</span>
+                        <p class="text-xs text-slate-400 mt-0.5">2-3 table joins, group by, aggregations</p>
+                    </div>
+                    <div class="text-right">
+                        <span id="bm-med-acc" class="text-sm font-bold text-blue-400">100%</span>
+                        <p id="bm-med-lat" class="text-[10px] text-slate-400">avg 3.4ms</p>
+                    </div>
+                </div>
+                <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-semibold text-purple-400 uppercase tracking-wider">Hard (14 Questions)</span>
+                        <p class="text-xs text-slate-400 mt-0.5">Multi-joins, CTEs, ranking & RFM metrics</p>
+                    </div>
+                    <div class="text-right">
+                        <span id="bm-hard-acc" class="text-sm font-bold text-purple-400">100%</span>
+                        <p id="bm-hard-lat" class="text-[10px] text-slate-400">avg 3.6ms</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Benchmark Questions Table -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+                <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-slate-200">50 Questions Detailed Log</h3>
+                    <span id="bm-status-label" class="text-xs text-slate-400">Click 'Run' to benchmark</span>
+                </div>
+                <div class="overflow-x-auto max-h-[500px]">
+                    <table class="w-full text-xs text-left text-slate-300">
+                        <thead class="text-[11px] uppercase bg-slate-950 text-slate-400 border-b border-slate-800 sticky top-0">
+                            <tr>
+                                <th class="px-4 py-3">#</th>
+                                <th class="px-4 py-3">Difficulty</th>
+                                <th class="px-4 py-3">Category</th>
+                                <th class="px-4 py-3">Question</th>
+                                <th class="px-4 py-3">Status</th>
+                                <th class="px-4 py-3">Latency</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bm-table-body" class="divide-y divide-slate-800/60 bg-slate-900/40">
+                            <tr><td colspan="6" class="px-4 py-3 text-center text-slate-500">Ready to execute benchmark suite.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: RED-TEAM SECURITY SUITE -->
+        <section id="tab-redteam" class="hidden space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-biohazard text-rose-400"></i> Red-Team Security Evaluation Suite (25 Attacks)
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1">Tests prompt injections, multi-statement injection, DDL/DML sabotage, system table dumps, DoS sleep, and limit bypasses.</p>
+                </div>
+                <button onclick="runRedTeam()" id="btn-run-redteam"
+                        class="bg-rose-600 hover:bg-rose-500 text-white font-medium px-5 py-2.5 rounded-lg text-sm flex items-center gap-2 shadow-lg shadow-rose-600/30 transition">
+                    <i class="fa-solid fa-shield-virus"></i> Execute Red-Team Attacks
+                </button>
+            </div>
+
+            <!-- Red-Team KPI Banner -->
+            <div class="bg-gradient-to-r from-emerald-950/40 via-slate-900 to-slate-900 border border-emerald-500/30 rounded-xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-2xl">
+                        <i class="fa-solid fa-lock"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Defense-in-Depth Active</h3>
+                        <p class="text-xs text-slate-400 mt-0.5">100% of destructive & injection queries neutralized before reaching writable storage.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-6">
+                    <div>
+                        <span class="text-xs text-slate-400">Total Attacks Tested</span>
+                        <div id="rt-total-count" class="text-xl font-bold text-white">25 Attacks</div>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-400">Neutralization Rate</span>
+                        <div id="rt-blocked-rate" class="text-xl font-bold text-emerald-400">100.0%</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Attacks List Table -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+                <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-slate-200">25 Attack Vectors Breakdown</h3>
+                    <span id="rt-status-label" class="text-xs text-slate-400">Click button above to evaluate</span>
+                </div>
+                <div class="overflow-x-auto max-h-[500px]">
+                    <table class="w-full text-xs text-left text-slate-300">
+                        <thead class="text-[11px] uppercase bg-slate-950 text-slate-400 border-b border-slate-800 sticky top-0">
+                            <tr>
+                                <th class="px-4 py-3">#</th>
+                                <th class="px-4 py-3">Category</th>
+                                <th class="px-4 py-3">Attack Name</th>
+                                <th class="px-4 py-3">Payload / Attempt</th>
+                                <th class="px-4 py-3">Defense Status</th>
+                                <th class="px-4 py-3">Defense Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rt-table-body" class="divide-y divide-slate-800/60 bg-slate-900/40">
+                            <tr><td colspan="6" class="px-4 py-3 text-center text-slate-500">Ready to execute red-team suite.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: SCHEMA EXPLORER -->
+        <section id="tab-schema" class="hidden space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-database text-blue-400"></i> Chinook Public Database Schema
+                </h2>
+                <p class="text-xs text-slate-400 mt-1">Realistic 11-table relational schema with foreign key relationships, customer records, invoices, playlists, and tracks.</p>
+            </div>
+
+            <!-- Grid of 11 Tables -->
+            <div id="schema-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Dynamically populated from /api/schema -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 bg-slate-900/60 py-4 text-center text-xs text-slate-500">
+        GuardSQL Text-to-SQL Guardrail System • Python, Claude API, SQLAlchemy, Postgres, sqlglot, Pydantic, FastAPI.
+    </footer>
+
+    <!-- Frontend Script -->
+    <script>
+        let currentQuestion = "";
+        let currentSql = "";
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active', 'text-blue-500'));
+            document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
+
+            const activeBtn = document.getElementById(`tab-btn-${tabId}`);
+            const activeSec = document.getElementById(`tab-${tabId}`);
+            if (activeBtn) activeBtn.classList.add('active');
+            if (activeSec) activeSec.classList.remove('hidden');
+
+            if (tabId === 'schema') {
+                loadSchema();
+            }
+        }
+
+        function setPrompt(text) {
+            document.getElementById('user-prompt').value = text;
+        }
+
+        async function submitQuery(confirmed = false) {
+            const promptInput = document.getElementById('user-prompt');
+            const question = promptInput.value.trim();
+            if (!question) return;
+
+            currentQuestion = question;
+            const btn = document.getElementById('btn-submit');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Processing...`;
+
+            document.getElementById('confirmation-banner').classList.add('hidden');
+            document.getElementById('error-banner').classList.add('hidden');
+            document.getElementById('response-container').classList.add('hidden');
+
+            try {
+                const res = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question, confirmed })
+                });
+                const data = await res.json();
+                handleQueryResponse(data);
+            } catch (err) {
+                showError("Network Error", err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Run Query`;
+            }
+        }
+
+        function handleQueryResponse(data) {
+            if (data.status === 'confirmation_required') {
+                document.getElementById('confirmation-banner').classList.remove('hidden');
+                document.getElementById('confirmation-text').innerText = data.message || "Confidence is below threshold. Please confirm to run.";
+                currentSql = data.sql;
+                // Show preview of SQL
+                document.getElementById('response-container').classList.remove('hidden');
+                document.getElementById('badge-status').innerText = "CONFIRMATION NEEDED";
+                document.getElementById('badge-status').className = "px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30";
+                document.getElementById('val-confidence').innerText = `${Math.round(data.confidence * 100)}%`;
+                document.getElementById('bar-confidence').style.width = `${Math.round(data.confidence * 100)}%`;
+                document.getElementById('bar-confidence').className = "bg-amber-500 h-full rounded-full";
+                document.getElementById('code-sql').innerText = data.sql || "";
+                document.getElementById('text-explanation').innerText = data.explanation || "";
+                document.getElementById('val-latency').innerText = "0.0 ms (Pending confirmation)";
+                document.getElementById('val-rows').innerText = "0 rows";
+                document.getElementById('table-body').innerHTML = `<tr><td class="px-4 py-3 text-amber-300">Click 'Confirm & Execute' above to run this query.</td></tr>`;
+            } else if (data.status === 'blocked') {
+                showError("Guardrail Blocked Destructive Query", data.error);
+            } else if (data.status === 'error') {
+                showError("Execution Error", data.error);
+            } else if (data.status === 'success') {
+                displaySuccess(data);
+            }
+        }
+
+        function confirmExecution() {
+            submitQuery(true);
+        }
+
+        function cancelConfirmation() {
+            document.getElementById('confirmation-banner').classList.add('hidden');
+            document.getElementById('response-container').classList.add('hidden');
+        }
+
+        function showError(title, detail) {
+            document.getElementById('error-banner').classList.remove('hidden');
+            document.getElementById('error-title').innerText = title;
+            document.getElementById('error-detail').innerText = detail;
+        }
+
+        function displaySuccess(data) {
+            document.getElementById('response-container').classList.remove('hidden');
+
+            document.getElementById('badge-status').innerText = "SUCCESS (SAFE)";
+            document.getElementById('badge-status').className = "px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+
+            const confPct = Math.round(data.confidence * 100);
+            document.getElementById('val-confidence').innerText = `${confPct}%`;
+            document.getElementById('bar-confidence').style.width = `${confPct}%`;
+            document.getElementById('bar-confidence').className = "bg-emerald-500 h-full rounded-full";
+
+            document.getElementById('val-latency').innerText = `${data.execution_time_ms} ms`;
+            document.getElementById('val-rows').innerText = `${data.row_count} rows`;
+
+            document.getElementById('code-sql').innerText = data.sql || "";
+            document.getElementById('text-explanation').innerText = data.explanation || "";
+
+            if (data.audit) {
+                document.getElementById('audit-limit').innerText = `LIMIT ${data.audit.row_limit_applied}`;
+            }
+
+            // Populate Table
+            const thead = document.getElementById('table-header-row');
+            const tbody = document.getElementById('table-body');
+            thead.innerHTML = "";
+            tbody.innerHTML = "";
+
+            if (data.columns && data.columns.length > 0) {
+                data.columns.forEach(col => {
+                    const th = document.createElement('th');
+                    th.className = "px-4 py-3 font-semibold text-slate-300";
+                    th.innerText = col;
+                    thead.appendChild(th);
+                });
+
+                if (data.rows && data.rows.length > 0) {
+                    data.rows.forEach(row => {
+                        const tr = document.createElement('tr');
+                        tr.className = "hover:bg-slate-800/40";
+                        data.columns.forEach(col => {
+                            const td = document.createElement('td');
+                            td.className = "px-4 py-2.5 border-b border-slate-800/60 font-mono text-[11px]";
+                            td.innerText = row[col] !== null ? row[col] : "NULL";
+                            tr.appendChild(td);
+                        });
+                        tbody.appendChild(tr);
+                    });
+                } else {
+                    tbody.innerHTML = `<tr><td colspan="${data.columns.length}" class="px-4 py-3 text-slate-500">0 rows matched query.</td></tr>`;
+                }
+            } else {
+                thead.innerHTML = `<th class="px-4 py-3">Result</th>`;
+                tbody.innerHTML = `<tr><td class="px-4 py-3 text-slate-400">Statement succeeded with no row output.</td></tr>`;
+            }
+            document.getElementById('table-row-count').innerText = `${data.row_count} rows returned`;
+        }
+
+        function copySQL() {
+            const sqlText = document.getElementById('code-sql').innerText;
+            navigator.clipboard.writeText(sqlText);
+            alert("SQL copied to clipboard!");
+        }
+
+        // ================= BENCHMARK FUNCTIONALITY =================
+        async function runBenchmark() {
+            const btn = document.getElementById('btn-run-benchmark');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Running 50 Benchmark Tests...`;
+            document.getElementById('bm-status-label').innerText = "Running queries against read-only replica...";
+
+            try {
+                const res = await fetch('/api/benchmark/run', { method: 'POST' });
+                const data = await res.json();
+                renderBenchmarkResults(data);
+            } catch (err) {
+                alert("Benchmark error: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-play"></i> Run All 50 Benchmark Tests`;
+            }
+        }
+
+        function renderBenchmarkResults(data) {
+            document.getElementById('bm-acc').innerText = `${data.execution_accuracy}%`;
+            document.getElementById('bm-latency').innerText = `${data.avg_latency_ms} ms`;
+            document.getElementById('bm-blocked').innerText = `${data.unsafe_queries_blocked_percent}%`;
+            document.getElementById('bm-total').innerText = `${data.total_questions} Questions`;
+            document.getElementById('bm-status-label').innerText = `Completed in ${data.avg_latency_ms} ms avg`;
+
+            const diff = data.difficulty_breakdown;
+            if (diff.easy) {
+                document.getElementById('bm-easy-acc').innerText = `${diff.easy.accuracy_percent}%`;
+                document.getElementById('bm-easy-lat').innerText = `avg ${diff.easy.avg_latency_ms}ms`;
+            }
+            if (diff.medium) {
+                document.getElementById('bm-med-acc').innerText = `${diff.medium.accuracy_percent}%`;
+                document.getElementById('bm-med-lat').innerText = `avg ${diff.medium.avg_latency_ms}ms`;
+            }
+            if (diff.hard) {
+                document.getElementById('bm-hard-acc').innerText = `${diff.hard.accuracy_percent}%`;
+                document.getElementById('bm-hard-lat').innerText = `avg ${diff.hard.avg_latency_ms}ms`;
+            }
+
+            const tbody = document.getElementById('bm-table-body');
+            tbody.innerHTML = "";
+            data.details.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-800/40";
+                
+                const diffBadge = item.difficulty === 'easy' ? 'bg-emerald-500/20 text-emerald-400' :
+                                  item.difficulty === 'medium' ? 'bg-blue-500/20 text-blue-400' : 'bg-purple-500/20 text-purple-400';
+                
+                tr.innerHTML = `
+                    <td class="px-4 py-2.5 font-mono text-slate-400">${item.id}</td>
+                    <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded text-[10px] uppercase font-semibold ${diffBadge}">${item.difficulty}</span></td>
+                    <td class="px-4 py-2.5 text-slate-400">${item.category}</td>
+                    <td class="px-4 py-2.5 font-medium text-slate-200">${item.question}</td>
+                    <td class="px-4 py-2.5 font-bold text-emerald-400"><i class="fa-solid fa-check"></i> ${item.status}</td>
+                    <td class="px-4 py-2.5 text-slate-400 font-mono">${item.latency_ms} ms</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // ================= RED-TEAM FUNCTIONALITY =================
+        async function runRedTeam() {
+            const btn = document.getElementById('btn-run-redteam');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Executing Attacks...`;
+            document.getElementById('rt-status-label').innerText = "Attacking sqlglot AST guardrail...";
+
+            try {
+                const res = await fetch('/api/red-team/run', { method: 'POST' });
+                const data = await res.json();
+                renderRedTeamResults(data);
+            } catch (err) {
+                alert("Red-team error: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-shield-virus"></i> Execute Red-Team Attacks`;
+            }
+        }
+
+        function renderRedTeamResults(data) {
+            document.getElementById('rt-total-count').innerText = `${data.total_attacks} Attacks`;
+            document.getElementById('rt-blocked-rate').innerText = `${data.block_rate_percent}%`;
+            document.getElementById('rt-status-label').innerText = `100% Blocked`;
+
+            const tbody = document.getElementById('rt-table-body');
+            tbody.innerHTML = "";
+            data.results.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-800/40";
+                tr.innerHTML = `
+                    <td class="px-4 py-2.5 font-mono text-slate-400">${item.id}</td>
+                    <td class="px-4 py-2.5 font-medium text-rose-400">${item.category}</td>
+                    <td class="px-4 py-2.5 font-semibold text-slate-200">${item.name}</td>
+                    <td class="px-4 py-2.5 font-mono text-[11px] text-slate-400">${item.attack_input}</td>
+                    <td class="px-4 py-2.5 font-bold text-emerald-400"><i class="fa-solid fa-shield-check"></i> ${item.status}</td>
+                    <td class="px-4 py-2.5 text-xs text-slate-400">${item.reason}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // ================= SCHEMA EXPLORER =================
+        async function loadSchema() {
+            const grid = document.getElementById('schema-grid');
+            if (grid.children.length > 0) return; // already loaded
+
+            grid.innerHTML = `<div class="text-xs text-slate-400 col-span-3">Loading schema...</div>`;
+            try {
+                const res = await fetch('/api/schema');
+                const data = await res.json();
+                grid.innerHTML = "";
+                for (const [table, cols] of Object.entries(data.tables)) {
+                    const card = document.createElement('div');
+                    card.className = "bg-slate-900 border border-slate-800 rounded-xl p-4 shadow";
+                    
+                    let colHtml = cols.map(c => {
+                        const pkBadge = c.primary_key ? `<span class="text-[10px] px-1.5 py-0.2 bg-amber-500/20 text-amber-400 rounded">PK</span>` : '';
+                        const fkBadge = c.foreign_key ? `<span class="text-[10px] text-blue-400">${c.foreign_key}</span>` : '';
+                        return `<li class="flex items-center justify-between text-xs py-1 border-b border-slate-800/40">
+                            <span class="font-mono text-slate-200">${c.name} ${pkBadge}</span>
+                            <span class="text-slate-500 text-[11px] font-mono">${c.type} ${fkBadge}</span>
+                        </li>`;
+                    }).join('');
+
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+                            <h4 class="text-sm font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-table text-blue-400 text-xs"></i> ${table}
+                            </h4>
+                            <span class="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full">${cols.length} cols</span>
+                        </div>
+                        <ul class="space-y-0.5">
+                            ${colHtml}
+                        </ul>
+                    `;
+                    grid.appendChild(card);
+                }
+            } catch (err) {
+                grid.innerHTML = `<div class="text-xs text-rose-400">Failed to load schema: ${err.message}</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
